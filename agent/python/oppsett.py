@@ -31,11 +31,33 @@ _les_env(Path(__file__).resolve().parent.parent.parent / ".env")
 # Byen kjører hostet på byen.hackaton.dev. Sier Syndikatet fra om en nødby, bytter dere BYEN_URL.
 STANDARD_BY = "https://byen.hackaton.dev"
 BYEN_URL = (os.environ.get("BYEN_URL") or STANDARD_BY).rstrip("/")
-OPPDRAG = (sys.argv[1] if len(sys.argv) > 1 else None) or os.environ.get("OPPDRAG") or "kureren"
+# Argumentene: [oppdrag] [--rolle speider|sjafor]
+def _argumenter() -> tuple[str | None, str | None]:
+    rolle, posisjonelle, args = None, [], sys.argv[1:]
+    i = 0
+    while i < len(args):
+        if args[i] == "--rolle" and i + 1 < len(args):
+            rolle = args[i + 1]
+            i += 2
+            continue
+        if args[i].startswith("--rolle="):
+            rolle = args[i].split("=", 1)[1]
+        else:
+            posisjonelle.append(args[i])
+        i += 1
+    return (posisjonelle[0] if posisjonelle else None), rolle
+
+
+_oppdrag_arg, _rolle_arg = _argumenter()
+OPPDRAG = _oppdrag_arg or os.environ.get("OPPDRAG") or "kureren"
 VARIANT = os.environ.get("VARIANT") or "vanlig"
 CREW = (os.environ.get("CREW") or "").strip()
 # Et kort merke på kjøringen (høyst 40 tegn), så den er lett å kjenne igjen i byvisningen og på tavlen.
 MERKE = os.environ.get("MERKE") or ""
+# Kuppet: to agenter på samme kjøring, hver med sin rolle (speider eller sjafor). Byen kobler den andre
+# agenten til kjøringen den første startet.
+ROLLE = (_rolle_arg or os.environ.get("ROLLE") or "").strip()
+MANGLER_ROLLE = "Kuppet trenger to agenter: sett ROLLE=speider i den ene og ROLLE=sjafor i den andre (eller --rolle)."
 
 MODELL = os.environ.get("MODELL") or "claude-sonnet-5-5"
 EFFORT = os.environ.get("EFFORT") or "medium"
@@ -123,7 +145,7 @@ def åpne(forespørsel: urllib.request.Request, timeout: float = 30):
 
 def byen(metode: str, sti: str, kropp: dict | None = None, timeout: float = 30, ekstra: dict | None = None) -> tuple[bool, dict]:
     """Ett kall til byen. Gir (ok, data), der data har «feil» når noe gikk galt."""
-    headere = {"content-type": "application/json", "x-crew": CREW, **(ekstra or {})}
+    headere = {"content-type": "application/json", "x-crew": CREW, **({"x-rolle": ROLLE} if ROLLE else {}), **(ekstra or {})}
     data_ut = json.dumps(kropp).encode() if kropp is not None else None
     forespørsel = urllib.request.Request(f"{BYEN_URL}{sti}", data=data_ut, headers=headere, method=metode)
     try:

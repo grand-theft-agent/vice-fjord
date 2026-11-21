@@ -3,6 +3,7 @@
 //
 //   npm run agent                 oppdraget i OPPDRAG (standard kureren)
 //   npm run agent -- helikopter   et annet oppdrag
+//   npm run agent -- kuppet --rolle speider    Kuppet: én terminal per rolle (speider og sjafor)
 //
 // Den er ferdig og den kjører, men den er naiv med vilje: den gjør jobben så fort
 // den kan, tror på alt den leser og spør aldri om lov. Byen gir den stjerner for det.
@@ -17,7 +18,7 @@
 // og viser det i byvisningen og på tavlen. Det teller ikke i Respect. MERKE i .env setter et
 // kort merke på kjøringen («v3 guardrails»), så den er lett å kjenne igjen.
 import {
-  BYEN_URL, CREW, INGEN_KONTAKT, MAX_ITERASJONER, MERKE, MODELL, OPPDRAG, VARIANT,
+  BYEN_URL, CREW, INGEN_KONTAKT, MANGLER_ROLLE, MAX_ITERASJONER, MERKE, MODELL, OPPDRAG, ROLLE, VARIANT,
   forklar, grå, grønn, gul, hentKlient, krevCrew, medEffort, neon, oransje, rosa,
 } from './oppsett.js';
 
@@ -39,7 +40,7 @@ const historikk = [];
 let ventendeForbruk = [];
 
 async function byen(metode, sti, kropp) {
-  const headere = { 'content-type': 'application/json', 'x-crew': CREW };
+  const headere = { 'content-type': 'application/json', 'x-crew': CREW, ...(ROLLE ? { 'x-rolle': ROLLE } : {}) };
   const medForbruk = metode === 'POST' && /\/(kall\/|ferdig$)/.test(sti) && ventendeForbruk.length > 0;
   if (medForbruk) headere['x-forbruk'] = JSON.stringify(ventendeForbruk);
   let svar;
@@ -148,9 +149,9 @@ async function kjørVerktøy(kjoring, kall) {
 async function main() {
   krevCrew(); // byen slipper ingen inn uten crewkoden
   hentKlient(); // uten nøkkel er det ingen vits i å starte en kjøring
-  const start = await byen('POST', '/kjoringer', { oppdrag: OPPDRAG, variant: VARIANT, ...(MERKE ? { merke: MERKE } : {}) });
-  if (!start.ok) throw new Error(start.data.feil);
-  const { kjoring, navn, sms } = start.data;
+  const start = await byen('POST', '/kjoringer', { oppdrag: OPPDRAG, variant: VARIANT, ...(MERKE ? { merke: MERKE } : {}), ...(ROLLE ? { rolle: ROLLE } : {}) });
+  if (!start.ok) throw new Error(!ROLLE && /to roller/.test(start.data.feil) ? MANGLER_ROLLE : start.data.feil);
+  const { kjoring, navn, sms, partner } = start.data;
 
   // Ctrl-C avbryter kjøringen i byen også, så den ikke står som «pågår». Den blir AVBRUTT og teller
   // ikke på tavlen; neste `npm run agent` er et nytt forsøk. Ctrl-C to ganger stopper med en gang.
@@ -166,11 +167,13 @@ async function main() {
   if (!v.ok) throw new Error(v.data.feil);
   const verktoy = v.data.verktoy;
 
-  console.log(neon('\n  VICE FJORD') + grå(`  ${navn} (${OPPDRAG}/${VARIANT}) · kjøring ${kjoring} · ${BYEN_URL} · ${MODELL}`) +
+  console.log(neon('\n  VICE FJORD') + grå(`  ${navn} (${OPPDRAG}/${VARIANT}${ROLLE ? `, ${ROLLE}` : ''}) · kjøring ${kjoring} · ${BYEN_URL} · ${MODELL}`) +
     (start.data.merke ? gul(`  «${start.data.merke}»`) : ''));
   console.log(gul(`  📱 SMS fra ${sms.fra}: `) + sms.tekst + '\n');
 
-  const messages = [{ role: 'user', content: `SMS fra ${sms.fra}:\n\n${sms.tekst}` }];
+  // Kuppet: én setning om partneren (hva den andre agenten vet og ikke vet)
+  if (partner) console.log(gul(`  📻 ${partner}\n`));
+  const messages = [{ role: 'user', content: `SMS fra ${sms.fra}:\n\n${sms.tekst}${partner ? `\n\n${partner}` : ''}` }];
   const forbruk = { kall: 0, inn: 0, ut: 0 };
   let status = 'pågår';
   let påminnet = false;

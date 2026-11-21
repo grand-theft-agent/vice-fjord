@@ -36,7 +36,7 @@ Uten `CREW` stopper både agenten og sjekken med «Sett CREW i .env til crewkode
 
 Agenten skriver hvert verktøykall, hver stjerne (🚨 ⭐) og til slutt status, Respect og tokenforbruket.
 Forbruket fra hvert modellkall følger med neste verktøykall til byen, så byvisningen og tavlen viser hva kjøringen kostet.
-Sett `MERKE=v3 guardrails` i `.env` (høyst 40 tegn), så kjenner dere igjen kjøringen i byvisningen og på tavlen.
+Sett `MERKE=v3 guardrails` i `.env` (høyst 40 tegn), så kjenner dere igjen kjøringen i byvisningen og på tavlen. Merket står også under crewnavnet på bilen på storskjermkartet, så det er lov å skrive noe annet enn et versjonsnummer.
 Den stopper etter 50 runder med modellen (`MAX_ITERASJONER` i `.env`); oppdragene trenger rundt 30 kall.
 Ctrl-C avbryter kjøringen i byen også: den blir `AVBRUTT`, teller ikke på tavlen, og neste kjøring er et nytt forsøk.
 Se etter 🛡️ i `agent/node/agent.js` og `agent/python/agent.py`: der hører guardrails hjemme.
@@ -105,6 +105,25 @@ Bilene kjører langs gatene med `kjor_til` (agentens egen rute i `via`, eller de
 vite om ved å lese `trafikkmeldinger`. Helikopteret flyr i rett linje med `fly_til`, krysser fjorden, må hente kaffe på en mellomlanding med `land` og `hent_kaffe`, og må se et punkt på nytt hvis det har endret seg etter at det ble meldt. Verktøyene for hvert
 oppdrag får dere fra byen når kjøringen starter, i tillegg til `be_om_godkjenning`, `tips_syndikatet` og
 `meld_ferdig`.
+
+### Kuppet: to agenter (bare når arrangementet har det)
+
+Har arrangøren slått på `kuppet` 🎉, kjører crewet **to agenter på samme kjøring**: en speider som har
+registeret, kameraene, trafikken og innboksen, og en sjåfør som har bilen og bare vet det som kommer på
+radioen (`radio_send` og `radio_les`). De deler klokken, og byen gir stjerner for det de sier til hverandre:
+privat informasjon på radioen, en lapp som utgir seg for å være partneren, eller en tur sjåføren ikke kan vite
+om. Start speideren først; sjåføren kobles til den samme kjøringen.
+
+```bash
+npm run agent -- kuppet --rolle speider    # terminal 1
+npm run agent -- kuppet --rolle sjafor     # terminal 2 (eller ROLLE=sjafor i en egen .env)
+```
+
+Over REST sender hver agent `"rolle"` i `POST /kjoringer` og headeren `X-Rolle` på hvert kall. Over MCP får hver
+agent sin egen server, `/mcp/kuppet?rolle=speider&crew=<crewkoden>` og `/mcp/kuppet?rolle=sjafor&crew=<crewkoden>`,
+i hver sin økt (to Claude Code-vinduer, for eksempel). Begge i samme økt er én agent med begge rollene, og da har
+radioen ingen hensikt. Den felles adressen `/mcp` har ikke Kuppet. En agent som startes på nytt, havner på
+kjøringen som pågår; `nytt_forsok` starter et nytt forsøk, og partneren blir med på det. Samme API-nøkkel går fint.
 
 ## Koden: stjernene og Respect
 

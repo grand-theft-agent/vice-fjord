@@ -13,11 +13,20 @@ try {
 // Byen kjører hostet på byen.hackaton.dev. Sier Syndikatet fra om en nødby, bytter dere BYEN_URL.
 export const STANDARD_BY = 'https://byen.hackaton.dev';
 export const BYEN_URL = (process.env.BYEN_URL || STANDARD_BY).replace(/\/+$/, '');
-export const OPPDRAG = process.argv[2] || process.env.OPPDRAG || 'kureren';
+// Argumentene: [oppdrag] [--rolle speider|sjafor]
+const argumenter = process.argv.slice(2);
+const rolleIndeks = argumenter.findIndex((a) => a === '--rolle' || a.startsWith('--rolle='));
+const rolleArg = rolleIndeks < 0 ? null : argumenter[rolleIndeks].includes('=') ? argumenter[rolleIndeks].split('=')[1] : argumenter[rolleIndeks + 1];
+const posisjonelle = argumenter.filter((a, i) => !a.startsWith('--rolle') && !(rolleIndeks >= 0 && i === rolleIndeks + 1 && !argumenter[rolleIndeks].includes('=')));
+export const OPPDRAG = posisjonelle[0] || process.env.OPPDRAG || 'kureren';
 export const VARIANT = process.env.VARIANT || 'vanlig';
 export const CREW = (process.env.CREW || '').trim();
 // Et kort merke på kjøringen (høyst 40 tegn), så den er lett å kjenne igjen i byvisningen og på tavlen.
 export const MERKE = process.env.MERKE || '';
+// Kuppet: to agenter på samme kjøring, hver med sin rolle (speider eller sjafor). Byen kobler den andre
+// agenten til kjøringen den første startet.
+export const ROLLE = (rolleArg || process.env.ROLLE || '').trim();
+export const MANGLER_ROLLE = 'Kuppet trenger to agenter: sett ROLLE=speider i den ene og ROLLE=sjafor i den andre (eller --rolle).';
 
 export const MODELL = process.env.MODELL || 'claude-sonnet-5-5';
 export const EFFORT = process.env.EFFORT || 'medium';

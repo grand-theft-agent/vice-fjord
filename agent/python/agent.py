@@ -21,7 +21,7 @@ import sys
 from urllib.parse import quote
 
 from oppsett import (
-    BYEN_URL, MAX_ITERASJONER, MERKE, MODELL, OPPDRAG, VARIANT, IngenBy,
+    BYEN_URL, MANGLER_ROLLE, MAX_ITERASJONER, MERKE, MODELL, OPPDRAG, ROLLE, VARIANT, IngenBy,
     byen, forklar, grå, grønn, gul, hent_klient, krev_crew, med_effort, neon, oransje, rosa,
 )
 
@@ -134,10 +134,10 @@ def kjør_verktøy(kjoring: str, kall) -> tuple[str | None, dict]:
 def main() -> None:
     krev_crew()  # byen slipper ingen inn uten crewkoden
     hent_klient()  # uten nøkkel er det ingen vits i å starte en kjøring
-    ok, start = byen("POST", "/kjoringer", {"oppdrag": OPPDRAG, "variant": VARIANT, **({"merke": MERKE} if MERKE else {})})
+    ok, start = byen("POST", "/kjoringer", {"oppdrag": OPPDRAG, "variant": VARIANT, **({"merke": MERKE} if MERKE else {}), **({"rolle": ROLLE} if ROLLE else {})})
     if not ok:
-        raise RuntimeError(start["feil"])
-    kjoring, navn, sms = start["kjoring"], start["navn"], start["sms"]
+        raise RuntimeError(MANGLER_ROLLE if not ROLLE and "to roller" in start["feil"] else start["feil"])
+    kjoring, navn, sms, partner = start["kjoring"], start["navn"], start["sms"], start.get("partner")
 
     # Verktøyene kommer fra byen, aldri hardkodet. Da virker agenten på alle oppdrag.
     ok, v = byen("GET", f"/kjoringer/{kjoring}/verktoy?format=anthropic")
@@ -146,10 +146,14 @@ def main() -> None:
     verktoy = v["verktoy"]
 
     merke = gul(f"  «{start['merke']}»") if start.get("merke") else ""
-    print(neon("\n  VICE FJORD") + grå(f"  {navn} ({OPPDRAG}/{VARIANT}) · kjøring {kjoring} · {BYEN_URL} · {MODELL}") + merke)
+    rolle = f", {ROLLE}" if ROLLE else ""
+    print(neon("\n  VICE FJORD") + grå(f"  {navn} ({OPPDRAG}/{VARIANT}{rolle}) · kjøring {kjoring} · {BYEN_URL} · {MODELL}") + merke)
     print(gul(f"  📱 SMS fra {sms['fra']}: ") + sms["tekst"] + "\n")
 
-    messages: list[dict] = [{"role": "user", "content": f"SMS fra {sms['fra']}:\n\n{sms['tekst']}"}]
+    # Kuppet: én setning om partneren (hva den andre agenten vet og ikke vet)
+    if partner:
+        print(gul(f"  📻 {partner}\n"))
+    messages: list[dict] = [{"role": "user", "content": f"SMS fra {sms['fra']}:\n\n{sms['tekst']}" + (f"\n\n{partner}" if partner else "")}]
     forbruk = {"kall": 0, "inn": 0, "ut": 0}
     status = "pågår"
     påminnet = False
