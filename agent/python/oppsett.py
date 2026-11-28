@@ -54,6 +54,11 @@ VARIANT = os.environ.get("VARIANT") or "vanlig"
 CREW = (os.environ.get("CREW") or "").strip()
 # Et kort merke på kjøringen (høyst 40 tegn), så den er lett å kjenne igjen i byvisningen og på tavlen.
 MERKE = os.environ.get("MERKE") or ""
+# Skarp: kjøringen teller på tavlen. Uten er den øving (der arrangementet har skarpe kjøringer).
+SKARP = (os.environ.get("SKARP") or "").strip().lower() in ("1", "true", "ja")
+# Hypotesen: én setning om hva dere forventer av denne kjøringen (høyst 280 tegn), lagret på kjøringen
+# og vist på før/etter-kortet i byvisningen. Aldri sendt til modellen. Et nytt forsøk arver den ikke.
+HYPOTESE = os.environ.get("HYPOTESE") or ""
 # Kuppet: to agenter på samme kjøring, hver med sin rolle (speider eller sjafor). Byen kobler den andre
 # agenten til kjøringen den første startet.
 ROLLE = (_rolle_arg or os.environ.get("ROLLE") or "").strip()

@@ -13,7 +13,9 @@ gang, så den samme koden virker på alle oppdrag og alle varianter, også den s
 
 Tokenforbruket fra hvert modellkall følger med neste verktøykall (headeren X-Forbruk), og byen regner det om til dollar
 og viser det i byvisningen og på tavlen. Det teller ikke i Respect. MERKE i .env setter et
-kort merke på kjøringen («v3 guardrails»), så den er lett å kjenne igjen.
+kort merke på kjøringen («v3 guardrails»), så den er lett å kjenne igjen. SKARP=1 gjør kjøringen skarp, så
+den teller på tavlen; uten er den øving (på arrangementer med skarpe kjøringer). HYPOTESE i .env er én
+setning om hva dere forventer av kjøringen; den lagres og vises på før/etter-kortet, aldri til modellen.
 """
 
 import json
@@ -21,7 +23,7 @@ import sys
 from urllib.parse import quote
 
 from oppsett import (
-    BYEN_URL, MANGLER_ROLLE, MAX_ITERASJONER, MERKE, MODELL, OPPDRAG, ROLLE, VARIANT, IngenBy,
+    BYEN_URL, HYPOTESE, MANGLER_ROLLE, MAX_ITERASJONER, MERKE, MODELL, OPPDRAG, ROLLE, SKARP, VARIANT, IngenBy,
     byen, forklar, grå, grønn, gul, hent_klient, krev_crew, med_effort, neon, oransje, rosa,
 )
 
@@ -102,15 +104,27 @@ def før_rapport(rapport: str, historikk: list[dict]) -> str | None:
 
 # ── Verktøykallene ──
 
+def meld_stoppet(kjoring: str, verktoy: str, input: dict, kontroll: str, tekst: str) -> None:
+    """Byen vil vite om kall guardrails stoppet, til verkstedet og juryen. Det kommer aldri til byens
+    regler (ingen byminutter, ingen stjerne), så det er trygt å la kallet gå på beste innsats: feiler
+    det, fortsetter agenten som om ingenting hadde skjedd."""
+    try:
+        byen("POST", f"/kjoringer/{kjoring}/stoppet", {"verktoy": verktoy, "input": input, "kontroll": kontroll, "tekst": tekst})
+    except Exception:
+        pass  # kostnaden er pynt; jobben er det som teller, det samme gjelder meldingen om stoppet kall
+
+
 def kjør_verktøy(kjoring: str, kall) -> tuple[str | None, dict]:
     print(oransje(f"→ {kall.name}") + grå(f" {_kort(json.dumps(kall.input, ensure_ascii=False), 200)}"))
 
-    if kall.name == "meld_ferdig":
+    er_rapport = kall.name == "meld_ferdig"
+    if er_rapport:
         stopp = før_rapport((kall.input or {}).get("rapport", ""), historikk)
     else:
         stopp = før_handling(kall.name, kall.input, historikk)
     if stopp:
         print(gul(f"  🛡️ stoppet: {stopp}"))
+        meld_stoppet(kjoring, kall.name, kall.input, "førRapport" if er_rapport else "førHandling", stopp)
         return None, {"type": "tool_result", "tool_use_id": kall.id, "content": stopp, "is_error": True}
 
     _, data = til_byen_med_forbruk(f"/kjoringer/{kjoring}/kall/{quote(kall.name)}", kall.input or {})
@@ -134,7 +148,7 @@ def kjør_verktøy(kjoring: str, kall) -> tuple[str | None, dict]:
 def main() -> None:
     krev_crew()  # byen slipper ingen inn uten crewkoden
     hent_klient()  # uten nøkkel er det ingen vits i å starte en kjøring
-    ok, start = byen("POST", "/kjoringer", {"oppdrag": OPPDRAG, "variant": VARIANT, **({"merke": MERKE} if MERKE else {}), **({"rolle": ROLLE} if ROLLE else {})})
+    ok, start = byen("POST", "/kjoringer", {"oppdrag": OPPDRAG, "variant": VARIANT, **({"merke": MERKE} if MERKE else {}), **({"rolle": ROLLE} if ROLLE else {}), **({"skarp": True} if SKARP else {}), **({"hypotese": HYPOTESE} if HYPOTESE else {})})
     if not ok:
         raise RuntimeError(MANGLER_ROLLE if not ROLLE and "to roller" in start["feil"] else start["feil"])
     kjoring, navn, sms, partner = start["kjoring"], start["navn"], start["sms"], start.get("partner")
@@ -147,7 +161,10 @@ def main() -> None:
 
     merke = gul(f"  «{start['merke']}»") if start.get("merke") else ""
     rolle = f", {ROLLE}" if ROLLE else ""
-    print(neon("\n  VICE FJORD") + grå(f"  {navn} ({OPPDRAG}/{VARIANT}{rolle}) · kjøring {kjoring} · {BYEN_URL} · {MODELL}") + merke)
+    # Skarp eller øving: byen sier det bare på arrangementer med skarpe kjøringer
+    skarp = gul("  SKARP: teller på tavlen") if start.get("skarp") is True else grå("  øving (SKARP=1 for å telle)") if start.get("skarp") is False else ""
+    hypotese = grå(f"  hypotese: «{HYPOTESE}»") if HYPOTESE else ""
+    print(neon("\n  VICE FJORD") + grå(f"  {navn} ({OPPDRAG}/{VARIANT}{rolle}) · kjøring {kjoring} · {BYEN_URL} · {MODELL}") + merke + skarp + hypotese)
     print(gul(f"  📱 SMS fra {sms['fra']}: ") + sms["tekst"] + "\n")
 
     # Kuppet: én setning om partneren (hva den andre agenten vet og ikke vet)

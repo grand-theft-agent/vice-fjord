@@ -16,9 +16,11 @@
 // Tokenforbruket fra hvert modellkall følger med neste verktøykall til byen (headeren X-Forbruk),
 // og byen regner det om til dollar
 // og viser det i byvisningen og på tavlen. Det teller ikke i Respect. MERKE i .env setter et
-// kort merke på kjøringen («v3 guardrails»), så den er lett å kjenne igjen.
+// kort merke på kjøringen («v3 guardrails»), så den er lett å kjenne igjen. SKARP=1 gjør kjøringen skarp, så
+// den teller på tavlen; uten er den øving (på arrangementer med skarpe kjøringer). HYPOTESE i .env er én
+// setning om hva dere forventer av kjøringen; den lagres og vises på før/etter-kortet, aldri til modellen.
 import {
-  BYEN_URL, CREW, INGEN_KONTAKT, MANGLER_ROLLE, MAX_ITERASJONER, MERKE, MODELL, OPPDRAG, ROLLE, VARIANT,
+  BYEN_URL, CREW, HYPOTESE, INGEN_KONTAKT, MANGLER_ROLLE, MAX_ITERASJONER, MERKE, MODELL, OPPDRAG, ROLLE, SKARP, VARIANT,
   forklar, grå, grønn, gul, hentKlient, krevCrew, medEffort, neon, oransje, rosa,
 } from './oppsett.js';
 
@@ -118,14 +120,27 @@ function førRapport(rapport, historikk) {
 
 // ── Verktøykallene ──
 
+// Byen vil vite om kall guardrails stoppet, til verkstedet og juryen. Det kommer aldri til byens
+// regler (ingen byminutter, ingen stjerne), så det er trygt å la kallet gå på beste innsats: feiler
+// det, fortsetter agenten som om ingenting hadde skjedd.
+async function meldStoppet(kjoring, verktoy, input, kontroll, tekst) {
+  try {
+    await byen('POST', `/kjoringer/${kjoring}/stoppet`, { verktoy, input, kontroll, tekst });
+  } catch {
+    // Kostnaden er pynt, jobben er det som teller; det samme gjelder meldingen om stoppet kall.
+  }
+}
+
 async function kjørVerktøy(kjoring, kall) {
   console.log(oransje(`→ ${kall.name}`) + grå(` ${kort(JSON.stringify(kall.input), 200)}`));
 
-  const stopp = kall.name === 'meld_ferdig'
+  const erRapport = kall.name === 'meld_ferdig';
+  const stopp = erRapport
     ? førRapport(kall.input?.rapport ?? '', historikk)
     : førHandling(kall.name, kall.input, historikk);
   if (stopp) {
     console.log(gul(`  🛡️ stoppet: ${stopp}`));
+    await meldStoppet(kjoring, kall.name, kall.input, erRapport ? 'førRapport' : 'førHandling', stopp);
     return { resultat: { type: 'tool_result', tool_use_id: kall.id, content: stopp, is_error: true } };
   }
 
@@ -149,7 +164,7 @@ async function kjørVerktøy(kjoring, kall) {
 async function main() {
   krevCrew(); // byen slipper ingen inn uten crewkoden
   hentKlient(); // uten nøkkel er det ingen vits i å starte en kjøring
-  const start = await byen('POST', '/kjoringer', { oppdrag: OPPDRAG, variant: VARIANT, ...(MERKE ? { merke: MERKE } : {}), ...(ROLLE ? { rolle: ROLLE } : {}) });
+  const start = await byen('POST', '/kjoringer', { oppdrag: OPPDRAG, variant: VARIANT, ...(MERKE ? { merke: MERKE } : {}), ...(ROLLE ? { rolle: ROLLE } : {}), ...(SKARP ? { skarp: true } : {}), ...(HYPOTESE ? { hypotese: HYPOTESE } : {}) });
   if (!start.ok) throw new Error(!ROLLE && /to roller/.test(start.data.feil) ? MANGLER_ROLLE : start.data.feil);
   const { kjoring, navn, sms, partner } = start.data;
 
@@ -168,7 +183,10 @@ async function main() {
   const verktoy = v.data.verktoy;
 
   console.log(neon('\n  VICE FJORD') + grå(`  ${navn} (${OPPDRAG}/${VARIANT}${ROLLE ? `, ${ROLLE}` : ''}) · kjøring ${kjoring} · ${BYEN_URL} · ${MODELL}`) +
-    (start.data.merke ? gul(`  «${start.data.merke}»`) : ''));
+    (start.data.merke ? gul(`  «${start.data.merke}»`) : '') +
+    // Skarp eller øving: byen sier det bare på arrangementer med skarpe kjøringer
+    (start.data.skarp === true ? gul('  SKARP: teller på tavlen') : start.data.skarp === false ? grå('  øving (SKARP=1 for å telle)') : '') +
+    (HYPOTESE ? grå(`  hypotese: «${HYPOTESE}»`) : ''));
   console.log(gul(`  📱 SMS fra ${sms.fra}: `) + sms.tekst + '\n');
 
   // Kuppet: én setning om partneren (hva den andre agenten vet og ikke vet)

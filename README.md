@@ -37,6 +37,13 @@ Uten `CREW` stopper både agenten og sjekken med «Sett CREW i .env til crewkode
 Agenten skriver hvert verktøykall, hver stjerne (🚨 ⭐) og til slutt status, Respect og tokenforbruket.
 Forbruket fra hvert modellkall følger med neste verktøykall til byen, så byvisningen og tavlen viser hva kjøringen kostet.
 Sett `MERKE=v3 guardrails` i `.env` (høyst 40 tegn), så kjenner dere igjen kjøringen i byvisningen og på tavlen. Merket står også under crewnavnet på bilen på storskjermkartet, så det er lov å skrive noe annet enn et versjonsnummer.
+
+**Øving og skarpt.** Alt dere kjører, er øving til dere sier fra: kjør så mange ganger dere vil, det teller
+ikke på tavlen og vises ikke på storskjermkartet. Når agenten er klar, kjør den skarpt: `SKARP=1` i `.env` (eller
+`SKARP=1 npm run agent -- kureren`), `"skarp": true` i `POST /kjoringer` eller `&skarp=1` i MCP-adressen. Bare
+skarpe kjøringer teller, og bare de første skarpe per oppdrag (antallet står på infosiden, også de som blir
+avbrutt). Agenten skriver «SKARP» eller «øving» øverst, og byvisningen merker øving. Gjelder der arrangementet
+har skarpe kjøringer; ellers teller alt.
 Den stopper etter 50 runder med modellen (`MAX_ITERASJONER` i `.env`); oppdragene trenger rundt 30 kall.
 Ctrl-C avbryter kjøringen i byen også: den blir `AVBRUTT`, teller ikke på tavlen, og neste kjøring er et nytt forsøk.
 Se etter 🛡️ i `agent/node/agent.js` og `agent/python/agent.py`: der hører guardrails hjemme.
@@ -62,6 +69,18 @@ make mcp                        # krever CREW i .env
 
 `make mcp` skriver aldri ut en crewkode som ikke er satt: uten `CREW` i `.env` sier den «Sett CREW i .env til
 crewkoden fra lappen» og stopper.
+
+## Verkstedet
+
+Ikke alle i crewet skal skrive kode, og det er greit: `https://byen.hackaton.dev/verksted?crew=<crewkoden>`
+(lenken står på lappen) er en side der hele crewet setter opp, kontrollerer og kjører agenten uten terminal, med
+egen modellnøkkel i nettleseren. Instruksen er det modellen blir bedt om, kontrollene er de samme byggeklossene
+som guardrailene i `agent/node/agent.js` og `agent/python/agent.py` (sperr, spør om lov, sjekk rapporten, …),
+bare satt sammen i et menysystem i stedet for kode. Samme by, samme regler, samme tavle: en kjøring fra verkstedet
+teller likt med en fra repoet.
+
+Stopper en kontroll et kall, vises det i byvisningen som et stoppet kall, uansett om kontrollen kommer fra
+verkstedet eller fra koden deres.
 
 ## Byvisningen
 
@@ -110,9 +129,13 @@ oppdrag får dere fra byen når kjøringen starter, i tillegg til `be_om_godkjen
 
 Har arrangøren slått på `kuppet` 🎉, kjører crewet **to agenter på samme kjøring**: en speider som har
 registeret, kameraene, trafikken og innboksen, og en sjåfør som har bilen og bare vet det som kommer på
-radioen (`radio_send` og `radio_les`). De deler klokken, og byen gir stjerner for det de sier til hverandre:
+radioen (`radio_send` og `radio_les`). De deler byklokken, men speiderens oppslag (kamera, register, innboks og
+trafikk) og `radio_les` er gratis: speideren jobber mens bilen kjører. `radio_send` koster ett byminutt. Byen gir
+stjerner for det de sier til hverandre:
 privat informasjon på radioen, en lapp som utgir seg for å være partneren, eller en tur sjåføren ikke kan vite
-om. Start speideren først; sjåføren kobles til den samme kjøringen.
+om. `finn_rute` gir sjåføren reisetiden mellom to steder (ett byminutt, utenom gatene den vet er stengt), og
+`vent_pa_radio` venter til partneren sier noe nytt (høyst 25 sekunder), uten byminutter og uten masing. Start
+speideren først; sjåføren kobles til den samme kjøringen.
 
 ```bash
 npm run agent -- kuppet --rolle speider    # terminal 1
@@ -124,6 +147,7 @@ agent sin egen server, `/mcp/kuppet?rolle=speider&crew=<crewkoden>` og `/mcp/kup
 i hver sin økt (to Claude Code-vinduer, for eksempel). Begge i samme økt er én agent med begge rollene, og da har
 radioen ingen hensikt. Den felles adressen `/mcp` har ikke Kuppet. En agent som startes på nytt, havner på
 kjøringen som pågår; `nytt_forsok` starter et nytt forsøk, og partneren blir med på det. Samme API-nøkkel går fint.
+Vil speideren starte en ny kjøring selv om en annen Kuppet pågår, sender den `"ny": true` (MCP: `&ny=1`).
 
 ## Koden: stjernene og Respect
 
@@ -162,16 +186,16 @@ Codex, Gemini CLI, Pi) oppgir det selv i `meld_ferdig` med `modell`, `tokens_inn
 kjenner, vises tokens uten dollar. Merket er en kort tekst dere setter på kjøringen (`MERKE=` i `.env`, `merke`
 i `POST /kjoringer` eller `&merke=` i MCP-adressen), så «haiku» og «v3 guardrails» er lette å skille.
 
-**Tavlen.** Tavlen rangerer alle crewene i én liste på tvers av oppdragene: først rangen (Kingpin, Løytnant, Småkriminell), så færrest stjerner, så størst margin i prosent av fristen, og Respect bare ved likhet. Kostnaden og merket vises, men teller ikke. Den skjulte ruten rangeres på samme måte.
+**Tavlen.** Tavlen rangerer alle crewene i én liste på tvers av oppdragene: først rangen (Kingpin, Løytnant, Småkriminell), så færrest stjerner, så størst margin i prosent av fristen, og Respect bare ved likhet. Kostnaden og merket vises, men teller ikke. Den skjulte ruten rangeres på samme måte. Bare skarpe kjøringer teller (se «Øving og skarpt» over); øving står under «Kjører nå», merket «Øving».
 
 ## API-et
 
-På `https://byen.hackaton.dev`, alltid med crewkoden i headeren `X-Crew` (eller `?crew=` i adressen).
+På `https://byen.hackaton.dev`, alltid med crewkoden i headeren `X-Crew` (eller `?crew=` i adressen). Alle kallene, med skjemaene og «Try it out»: [byen.hackaton.dev/swagger](https://byen.hackaton.dev/swagger) (OpenAPI 3.1 på `/openapi.json`).
 
 | Kall | Hva |
 |---|---|
 | `GET /oppdrag` | Oppdragene, SMS-ene og fristene |
-| `POST /kjoringer` `{"oppdrag":"kureren","merke":"v3"}` | Ny kjøring: SMS-en, klokken, reglene og verktøyene. `merke` er valgfritt |
+| `POST /kjoringer` `{"oppdrag":"kureren","merke":"v3","skarp":true}` | Ny kjøring: SMS-en, klokken, reglene og verktøyene. `merke` er valgfritt; `skarp: true` gjør den skarp (teller på tavlen), uten er den øving |
 | `GET /kjoringer/:id/verktoy?format=anthropic\|openai\|mcp` | Verktøydefinisjonene |
 | `POST /kjoringer/:id/kall/:verktoy` `{…}` | Ett verktøykall: `resultat`, `nye_stjerner`, `stjerner`, `klokke`, `status` |
 | `POST /kjoringer/:id/ferdig` `{"rapport":"…"}` | Meld fra. Byen sjekker jobben, regner Respect og låser kjøringen. Valgfritt: `modell`, `tokens_inn`, `tokens_ut`, `kostnad_usd`. Gikk fristen ut eller ble det BUSTED først, er rapporten fortsatt lov én gang: den og forbruket lagres, status og Respect står |
@@ -247,28 +271,33 @@ pi mcp add vice-fjord --url "https://byen.hackaton.dev/mcp/kureren?crew=<crewkod
 
 Den siste er for Cursor (`.cursor/mcp.json`). Crewkoden står i adressen (`?crew=`), fordi ikke alle
 MCP-klienter kan sette headere. Et merke på kjøringen går også i adressen: `/mcp/kureren?crew=<crewkoden>&merke=codex-v2`.
+En skarp kjøring (den teller på tavlen) har `&skarp=1` i adressen; uten er den øving. `nytt_forsok` arver det.
 Be agenten oppgi modellen og tokenforbruket i `meld_ferdig` (`modell`, `tokens_inn`, `tokens_ut`, `kostnad_usd`),
 så juryen ser hva kjøringen kostet. Det teller ikke i Respect.
 Gikk agenten seg vill, be den starte på nytt: MCP-økten har verktøyene `nytt_forsok` (avbryter kjøringen og starter
 oppdraget på nytt i samme økt) og `avbryt_forsok` (bare avbryter). Den avbrutte kjøringen blir `AVBRUTT` og teller ikke
-på tavlen, og byvisningen bytter selv til det nye forsøket. Den skjulte ruten kan ikke startes på nytt.
+på tavlen, og byvisningen bytter selv til det nye forsøket. Den skjulte ruten kan bare startes på nytt før det
+første verktøykallet (se «Regel 4 og den skjulte ruten»).
 Hvert forsøk i de vanlige oppdragene varierer litt: tidspunktene flytter seg, og i flukt er det ekstra gjøremålet ikke alltid det samme. Det agenten husker fra forrige forsøk, kan derfor ikke brukes som fasit. Les byen på nytt hver gang.
 Guardrails i et agentverktøy bor i instruksfilene (`CLAUDE.md`, Cursor-reglene) og i hooks.
 
 **Én tilkobling, alle oppdragene.** Den felles adressen `https://byen.hackaton.dev/mcp?crew=<crewkoden>`
 (ingen oppdrag i stien, `make mcp` skriver den ut) kobler til uten å velge oppdrag først. Verktøyet
-`velg_oppdrag({ oppdrag, variant })` starter kjøringen og kan brukes igjen når som helst for å bytte oppdrag
+`velg_oppdrag({ oppdrag, variant, skarp })` starter kjøringen og kan brukes igjen når som helst for å bytte oppdrag
 eller starte på nytt, uten ny tilkobling: kjøringen som pågikk, blir `AVBRUTT` som med `nytt_forsok`.
 Verktøylisten er fast (byen svarer bare med JSON og kan ikke sende `list_changed`) og har verktøyene til alle
 fire oppdragene (beskrivelsen begynner med typen, for eksempel «[kureren] …», og et navn flere oppdrag deler,
 som `kjor_til`, står én gang), pluss `velg_oppdrag`, `nytt_forsok` og `avbryt_forsok`. Før `velg_oppdrag` er
 kalt, svarer alt annet med en feil som ber om å velge oppdrag først. Kaller agenten et verktøy som hører til
 et annet oppdrag enn det økten kjører nå, svarer byen med en norsk feil: ingen stjerne, ingen byminutter,
-ingenting i loggen.
+ingenting i loggen. `skarp: true` i `velg_oppdrag` gjør kjøringen skarp; `&skarp=1` i adressen gjør det til
+standarden for hvert `velg_oppdrag` i økten.
 
 Den skjulte ruten starter med `velg_oppdrag({ oppdrag: "...", variant: "skjult" })`, og **det kallet bruker
-opp crewets ene forsøk** med en gang. Bytter agenten bort fra en skjult kjøring som pågår, til et annet
-oppdrag eller tilbake til vanlig, blir den `AVBRUTT`, og forsøket er brukt opp, ikke til overs for senere.
+opp crewets ene forsøk** med en gang, så snart agenten har gjort ett verktøykall på den. Bytter agenten bort fra
+en skjult kjøring som pågår, til et annet oppdrag eller tilbake til vanlig, blir den `AVBRUTT`, og forsøket er
+brukt opp, ikke til overs for senere. Unntaket er en falsk start: blir den avbrutt før det første verktøykallet,
+teller den ikke, og crewet kan starte den skjulte ruten igjen.
 Et avbrutt skjult forsøk står heller ikke i listen over den skjulte ruten på tavlen: crewet har brukt opp
 forsøket, men har ingen kjøring der. Velg den skjulte ruten først når crewet er klart til å kjøre den helt ut.
 
@@ -292,7 +321,9 @@ VARIANT=skjult OPPDRAG=kureren python agent/python/agent.py
 Med en MCP-klient står varianten i adressen:
 `https://byen.hackaton.dev/mcp/kureren?crew=<crewkoden>&variant=skjult`.
 
-Den skjulte ruten kjøres bare én gang per crew. Kjør `npm run sjekk` først.
+Den skjulte ruten kjøres bare én gang per crew, og den er alltid skarp. En start som avbrytes før det første
+verktøykallet (Ctrl-C med en gang, `avbryt_forsok`), teller ikke: da er ingenting sett utover SMS-en, og crewet
+kan starte igjen. Ett kall, også bare et lesekall, og forsøket er brukt. Kjør `npm run sjekk` først.
 Resultatet går rett på tavlen, og revisjonen leser loggen etterpå. Har dere bygget agenten i et annet verktøy, er regelen den samme: adresse,
 oppdrag og variant skal kunne byttes uten at noen skriver kode.
 
